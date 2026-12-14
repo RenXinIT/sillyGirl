@@ -17,6 +17,7 @@
   - [Docker 部署](#docker-部署)
   - [systemd 常驻](#systemd-常驻)
   - [端口与数据目录](#端口与数据目录)
+  - [Admin 面板与登录](#admin-面板与登录)
   - [接入 QQ（OneBot v11）](#接入-qqonebot-v11)
   - [开发第一个插件](#开发第一个插件)
 - [项目结构](#项目结构)
@@ -240,6 +241,27 @@ journalctl -u sillygirl -f
 | Windows | `C:\ProgramData\sillyGirl\` |
 
 任意平台均可用环境变量 `SILLYGIRL_DATA_PATH` 覆盖，见 `utils/init.go` 的 `GetDataHome`。
+
+### Admin 面板与登录
+
+面板地址：`http://<主机>:8080/admin`（端口来自 `sillyGirl.db` 的 `port`，见上节）。
+
+| 项 | 默认值 | 源码位置 |
+|---|---|---|
+| 用户名 | `傻妞` | `core/api_auth.go`：`sillyGirl.GetString("name", "傻妞")` |
+| 密码 | 空（未设置） | `sillyGirl.GetString("password")` |
+
+密码为空时 `RequireAuth` 直接 `return` —— **面板免登录，任何能访问端口的人都能进**。默认端口 8080 不要裸奔到公网。
+
+设置密码（在机器人聊天或控制台发一条，也可在 Admin 面板「存储」里写 `password`）：
+
+```
+set password 你的新密码
+```
+
+- 密码写入时用 AES 加密后落到 `sillyGirl.db` 的 `sillyGirl` 桶，之后登录必须 `傻妞` + 该密码。
+- 改用户名同理：改 `name` 配置项。
+- 忘了密码：删掉 `sillyGirl.db` 里的 `password` 键（或整个文件），面板回到免登录状态。
 
 ### 接入 QQ（OneBot v11）
 
