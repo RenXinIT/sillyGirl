@@ -31,20 +31,20 @@ RUN apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 # 下载文件
 RUN mkdir -p /usr/local/sillyGirl \
     && ARCH=$(uname -m) \
-    && DOWNLOAD_URL="" \
+    && FILE="" \
     && if [ "$ARCH" = "x86_64" ]; then \
-        DOWNLOAD_URL="/releases/download/main/sillyGirl_linux_amd64"; \
+        FILE="sillyGirl_linux_amd64"; \
     elif [ "$ARCH" = "aarch64" ]; then \
-        DOWNLOAD_URL="/releases/download/main/sillyGirl_linux_arm64"; \
+        FILE="sillyGirl_linux_arm64"; \
     elif [ "$ARCH" = "armv7l" ]; then \
-        DOWNLOAD_URL="/releases/download/main/sillyGirl_linux_armv7"; \
+        FILE="sillyGirl_linux_armv7"; \
     else \
         echo "Unsupported architecture: $ARCH"; \
         exit 1; \
     fi \
-    && curl -L -sSL -f "https://gitee.com/sillybot/sillyGirl$DOWNLOAD_URL" -o /usr/local/sillyGirl/sillyGirl \
-    || (echo "Download from original address failed, trying proxy address..." \
-    && curl -sSL --connect-timeout 10 -f "https://github.com/cdle/sillyGirl$DOWNLOAD_URL" -o /usr/local/sillyGirl/sillyGirl) \
+    && (curl -L -sSL -f "https://github.com/RenXinIT/sillyGirl/releases/download/latest/$FILE" -o /usr/local/sillyGirl/sillyGirl \
+        || (echo "本仓库 release 下载失败，回退上游 gitee 构建..." \
+            && curl -L -sSL --connect-timeout 10 -f "https://gitee.com/sillybot/sillyGirl/releases/download/main/$FILE" -o /usr/local/sillyGirl/sillyGirl)) \
     && chmod +x /usr/local/sillyGirl/sillyGirl
 
 # 设置工作目录

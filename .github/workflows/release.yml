@@ -1,0 +1,95 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}${{ matrix.goarm }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux,   goarch: amd64,  goarm: '' }
+          - { goos: linux,   goarch: arm64,  goarm: '' }
+          - { goos: linux,   goarch: arm,    goarm: '7' }
+          - { goos: linux,   goarch: '386',  goarm: '' }
+          - { goos: darwin,  goarch: amd64,  goarm: '' }
+          - { goos: darwin,  goarch: arm64,  goarm: '' }
+          - { goos: windows, goarch: amd64,  goarm: '' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Enable QQ (OneBot v11) adapter
+        run: sed -i 's|// _ "github.com/cdle/sillyGirl/adapters/qq"|_ "github.com/cdle/sillyGirl/adapters/qq"|' main.go
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          EXT=""
+          if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+          OUT="sillyGirl_${GOOS}_${GOARCH}"
+          if [ -n "$GOARM" ]; then OUT="sillyGirl_${GOOS}_armv${GOARM}"; fi
+          go build -trimpath -ldflags "-s -w" -o "${OUT}${EXT}" .
+          ls -l "${OUT}${EXT}"
+          file "${OUT}${EXT}" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sillyGirl-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.goarm }}
+          path: sillyGirl_*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum sillyGirl_* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          # 打 tag 时发布正式版；推 main 时滚动覆盖 latest
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'Latest build' }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          generate_release_notes: ${{ github.ref_type == 'tag' }}
+          body: |
+            SillyGirl 自动构建（已启用 QQ / OneBot v11 适配器）
+
+            - 提交：${{ github.sha }}
+            - 分支/标签：${{ github.ref_name }}
+            - 时间：${{ github.event.head_commit.timestamp || '' }}
+
+            `latest` 为滚动构建，每次推 main 覆盖；稳定版请用 `v*` 标签。
+            校验：`sha256sum -c SHA256SUMS.txt`
+          files: |
+            dist/sillyGirl_*
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true

@@ -109,15 +109,34 @@ SillyGirl 是一个基于 **Go 语言** 开发的高性能开源机器人框架�
 
 ### 二进制安装
 
-本仓库不发布预编译产物（`Releases` 为空）。上游作者把构建产物按 `compile_time` 时间戳发布在 [cdle/binary](https://github.com/cdle/binary) 仓库，`install.sh` 拉的就是那份 —— 注意那是**上游代码**的构建，不是本分支的代码。要跑本仓库代码请走 [源码编译](#源码编译)。
+预编译产物在 [Releases](https://github.com/RenXinIT/sillyGirl/releases) 发布，每次推 `main` 由 GitHub Actions 滚动重建：
+
+| 通道 | 说明 |
+|---|---|
+| `latest` | 滚动构建，跟随 `main` 最新提交，每次覆盖 |
+| `v*`（如 `v2.0.0`） | 正式版，内容冻结，适合生产 |
+
+| 平台 | 文件 |
+|---|---|
+| Linux x86_64 | `sillyGirl_linux_amd64` |
+| Linux ARM64 | `sillyGirl_linux_arm64` |
+| Linux ARMv7 | `sillyGirl_linux_armv7` |
+| Linux i386 | `sillyGirl_linux_386` |
+| macOS Intel / Apple Silicon | `sillyGirl_darwin_amd64` / `sillyGirl_darwin_arm64` |
+| Windows x86_64 | `sillyGirl_windows_amd64.exe` |
 
 ```bash
-# 上游产物（示例）
-chmod +x sillyGirl
-./sillyGirl -t
+# Linux x86_64 示例
+curl -LO https://github.com/RenXinIT/sillyGirl/releases/download/latest/sillyGirl_linux_amd64
+curl -LO https://github.com/RenXinIT/sillyGirl/releases/download/latest/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt --ignore-missing
+mv sillyGirl_linux_amd64 sillyGirl && chmod +x sillyGirl
+
+./sillyGirl -t   # 终端交互模式
+./sillyGirl -d   # 后台静默模式（systemd / Docker 用）
 ```
 
-`-t` 参数开启终端机器人模式，启动后可直接在命令行与程序交互；`-d` 为后台静默模式（无终端交互，适合 systemd / Docker）：
+发布产物**已启用 QQ（OneBot v11）适配器**（CI 里放开了 `main.go` 中被注释的 import），开箱即可对接 NapCat / Lagrange / go-cqhttp。
 
 ```
 2023/06/01 08:26:40 [I] 默认使用 boltdb 进行数据存储。
