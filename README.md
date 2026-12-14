@@ -15,7 +15,10 @@
   - [二进制安装](#二进制安装)
   - [源码编译](#源码编译)
   - [Docker 部署](#docker-部署)
-  - [第一个插件](#开发第一个插件)
+  - [systemd 常驻](#systemd-常驻)
+  - [端口与数据目录](#端口与数据目录)
+  - [接入 QQ（OneBot v11）](#接入-qqonebot-v11)
+  - [开发第一个插件](#开发第一个插件)
 - [项目结构](#项目结构)
 - [技术栈](#技术栈)
 - [文档](#文档)
@@ -106,18 +109,15 @@ SillyGirl 是一个基于 **Go 语言** 开发的高性能开源机器人框架�
 
 ### 二进制安装
 
-从 [Releases](../../releases) 下载对应系统的可执行文件：
+本仓库不发布预编译产物（`Releases` 为空）。上游作者把构建产物按 `compile_time` 时间戳发布在 [cdle/binary](https://github.com/cdle/binary) 仓库，`install.sh` 拉的就是那份 —— 注意那是**上游代码**的构建，不是本分支的代码。要跑本仓库代码请走 [源码编译](#源码编译)。
 
 ```bash
-# Linux / macOS
+# 上游产物（示例）
 chmod +x sillyGirl
 ./sillyGirl -t
-
-# Windows
-sillyGirl.exe -t
 ```
 
-`-t` 参数开启终端机器人模式，启动后可直接在命令行与程序交互：
+`-t` 参数开启终端机器人模式，启动后可直接在命令行与程序交互；`-d` 为后台静默模式（无终端交互，适合 systemd / Docker）：
 
 ```
 2023/06/01 08:26:40 [I] 默认使用 boltdb 进行数据存储。
@@ -128,18 +128,107 @@ sillyGirl.exe -t
 
 ### 源码编译
 
+需要 Go 1.18+（实测 Go 1.26 可编译），全程无需 CGO：
+
 ```bash
-git clone https://github.com/cdle/sillyGirl.git
+git clone https://github.com/RenXinIT/sillyGirl.git
 cd sillyGirl
-go build -o sillyGirl
+
+# 国内拉依赖慢时
+export GOPROXY=https://goproxy.cn,direct
+
+CGO_ENABLED=0 go build -ldflags "-s -w" -o sillyGirl .
+```
+
+产出单文件静态二进制（linux/amd64 约 36 MB）。
+
+**QQ 适配器默认关闭**：`main.go` 里 `adapters/qq` 的导入是注释掉的，默认构建只含 Web 面板与 Pagermaid 适配器。需要 QQ（OneBot v11）时先放开再编译：
+
+```bash
+sed -i 's|// _ "github.com/cdle/sillyGirl/adapters/qq"|_ "github.com/cdle/sillyGirl/adapters/qq"|' main.go
+CGO_ENABLED=0 go build -ldflags "-s -w" -o sillyGirl .
+```
+
+交叉编译（示例：ARM64）：
+
+```bash
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o sillyGirl .
+```
+
+`Makefile` 的 `build` / `release` 目标只覆盖 darwin/amd64 与 linux/amd64，`release` 依赖 `garble` 混淆并会改写 `utils/version.go` 里的构建时间，只有本地发版才需要。
+
+运行：
+
+```bash
+./sillyGirl -d        # 后台静默
+./sillyGirl -t        # 终端交互模式
 ```
 
 ### Docker 部署
 
+`.dockerfile` 文件名带前导点，`docker build .` 找不到它，必须显式 `-f`：
+
 ```bash
-docker build -t sillygirl .
-docker run -d -p 8080:8080 -v $(pwd)/data:/data sillygirl
+docker build -f .dockerfile -t sillygirl .
+docker run -d --name sillygirl --restart always \
+  -p 8080:8080 -p 50052:50052 \
+  -v $(pwd)/data:/data \
+  sillygirl
 ```
+
+两点注意：
+
+- 镜像内**不是**本地源码编译，而是构建时从上游下载预编译二进制（先试 `gitee.com/sillybot/sillyGirl`，失败回退 `github.com/cdle/sillyGirl` 的 release 资产）。离线环境或想跑本仓库代码，请源码编译后自行打包镜像。
+- 数据目录由 `SILLYGIRL_DATA_PATH` 指定（镜像内置为 `/data`），挂到这个路径才能持久化插件与配置；不要挂到 `/usr/local/sillyGirl`，那里放的是二进制本身。
+
+### systemd 常驻
+
+```ini
+# /etc/systemd/system/sillygirl.service
+[Unit]
+Description=SillyGirl Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sillyGirl
+Environment=SILLYGIRL_DATA_PATH=/etc/sillyGirl/
+ExecStart=/opt/sillyGirl/sillyGirl -d
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now sillygirl
+journalctl -u sillygirl -f
+```
+
+### 端口与数据目录
+
+| 端口 | 用途 | 默认值 | 是否可改 |
+|---|---|---|---|
+| TCP | HTTP / Admin 面板 / WebSocket / 插件 HTTP 路由 | `8080` | 可改：bolt 桶 `sillyGirl` 的 `port` 键，改动后自动重建监听 |
+| TCP | gRPC 跨语言 RPC | `50052` | 不可改：`core/gprc.go` 内硬编码 |
+
+| 平台 | 默认数据目录（插件源码、`sillyGirl.db`、`public/`） |
+|---|---|
+| Linux | `/etc/sillyGirl/` |
+| macOS | 可执行文件同级的 `.sillyGirl/` |
+| Windows | `C:\ProgramData\sillyGirl\` |
+
+任意平台均可用环境变量 `SILLYGIRL_DATA_PATH` 覆盖，见 `utils/init.go` 的 `GetDataHome`。
+
+### 接入 QQ（OneBot v11）
+
+QQ 适配器在 Web 服务上注册了一个反向 WebSocket 端点，路径是 **`/qq/receive`**：
+
+1. 在 NapCat / Lagrange / go-cqhttp 等 OneBot v11 实现的「反向 WS」里填 `ws://<傻妞主机>:8080/qq/receive`；
+2. 在傻妞里设置同一个 access_token：`set qq access_token <你的token>`（读取顺序 `qq.access_token` → `qq.token`）；
+3. 未设置 token 时连接仍会建立，但日志会告警「小心有人攻击你的傻妞」，生产环境务必设置。
 
 ### 开发第一个插件
 

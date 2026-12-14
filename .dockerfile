@@ -52,12 +52,14 @@ WORKDIR /usr/local/sillyGirl
 
 ENV PATH="/usr/local/sillyGirl/language/node/yarn/bin:${PATH}"
 ENV PATH="/usr/local/sillyGirl/language/node:${PATH}"
-ENV SILLYGIRL_DATA_PATH=/usr/local/sillyGirl/
+# 数据目录独立于二进制目录，方便挂卷持久化
+RUN mkdir -p /data
+ENV SILLYGIRL_DATA_PATH=/data
 
 # 指定容器启动时要运行的命令
-# CMD ["/usr/local/sillyGirl/sillyGirl", "-t"]
+EXPOSE 8080 50052
 
-CMD ["/usr/local/sillyGirl/sillyGirl -t"]
+CMD ["/usr/local/sillyGirl/sillyGirl", "-d"]
 
-# docker build -t sillygirl .
-# docker run -d --restart always --name sillygirl sillygirl
+# docker build -f .dockerfile -t sillygirl .
+# docker run -d --restart always --name sillygirl -p 8080:8080 -v $(pwd)/data:/data sillygirl
